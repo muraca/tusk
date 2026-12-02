@@ -41,6 +41,9 @@ tokio-postgres-rustls = "0.14.0"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 serde_norway = "0.9"
+# The Db2 driver's own ODBC FFI: the IBM clidriver is dlopen'd at connect
+# time (no build-time link and no ODBC binding crate).
+libloading = "0.8"
 
 # Local patch of gpui-component 0.6.6: Zed-style LSP completion rows
 # (kind glyph, kind-colored label, bold match, non-italic detail).

@@ -133,6 +133,11 @@ pub struct Prefs {
     /// Grid order when no column is sorted: "Primary key ascending" |
     /// "Primary key descending" | "None".
     pub default_table_sort: String,
+    // ---- ODBC drivers ----
+    /// Folder of the IBM Data Server Driver (clidriver) with `lib/libdb2.dylib`.
+    /// Empty = use the `DB2_CLI_DRIVER_INSTALL_PATH` environment variable.
+    #[serde(default)]
+    pub db2_driver_path: String,
     // ---- AI panel ----
     /// The agent new chats start with (registry id or `custom:<name>`).
     pub agent: String,
@@ -195,6 +200,7 @@ impl Default for Prefs {
             filter_default_operator: "=".into(),
             filter_default_enabled: true,
             default_table_sort: TABLE_SORTS[0].into(),
+            db2_driver_path: String::new(),
             agent: "claude-acp".into(),
             agent_servers: Default::default(),
             agent_config: Default::default(),
@@ -897,6 +903,22 @@ impl SettingsWindow {
                     .description("How NULL values are shown in grids."),
                 ),
         );
+        let drivers = SettingPage::new("ODBC Drivers").icon(IconName::Plug).group(
+            SettingGroup::new().title("Db2").item(
+                SettingItem::new(
+                    "Db2 driver path",
+                    SettingField::input(
+                        |_| get().db2_driver_path.clone().into(),
+                        |v: SharedString, cx| update(cx, |p| p.db2_driver_path = v.to_string()),
+                    )
+                    .default_value(SharedString::from(d.db2_driver_path.clone())),
+                )
+                .description(
+                    "Folder of the IBM Data Server Driver (clidriver) that contains lib/libdb2.dylib. \
+                     Used when DB2_CLI_DRIVER_INSTALL_PATH is not set.",
+                ),
+            ),
+        );
         let safety = SettingPage::new("Safe Mode")
             .icon(IconName::ShieldCheck)
             .group(
@@ -917,7 +939,9 @@ impl SettingsWindow {
                     d.confirm_save,
                 )),
         );
-        vec![general, appearance, interface, editor, data, safety]
+        vec![
+            general, appearance, interface, editor, data, drivers, safety,
+        ]
     }
 }
 

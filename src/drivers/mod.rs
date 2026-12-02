@@ -19,6 +19,8 @@ pub mod bigquery;
 pub mod cassandra;
 pub mod clickhouse;
 pub mod d1;
+pub mod db2;
+pub mod db2_cli;
 pub mod duckdb;
 pub mod dynamo;
 pub mod edit_source;
@@ -490,6 +492,7 @@ pub async fn connect(
         Engine::CloudflareD1 => d1::connect(conn, secret).await,
         Engine::MsSql => mssql::connect(conn, host, port, secret).await,
         Engine::Oracle => oracle::connect(conn, host, port, secret).await,
+        Engine::Db2 => db2::connect(conn, host, port, secret).await,
         Engine::ClickHouse => clickhouse::connect(conn, host, port, secret).await,
         Engine::Snowflake => snowflake::connect(conn, secret).await,
         Engine::BigQuery => bigquery::connect(conn, secret).await,

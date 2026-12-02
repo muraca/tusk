@@ -22,6 +22,7 @@ pub enum Engine {
     CloudflareD1,
     MsSql,
     Oracle,
+    Db2,
     ClickHouse,
     Snowflake,
     BigQuery,
@@ -58,6 +59,7 @@ pub enum Dialect {
     Sqlite,
     MsSql,
     Oracle,
+    Db2,
     ClickHouse,
     DuckDb,
     Snowflake,
@@ -134,7 +136,7 @@ const SQL_BASIC: Caps = Caps {
 };
 
 impl Engine {
-    pub const ALL: [Engine; 20] = [
+    pub const ALL: [Engine; 21] = [
         Engine::Postgres,
         Engine::MySql,
         Engine::MariaDb,
@@ -144,6 +146,7 @@ impl Engine {
         Engine::Cassandra,
         Engine::MongoDb,
         Engine::Oracle,
+        Engine::Db2,
         Engine::Redshift,
         Engine::Cockroach,
         Engine::Vertica,
@@ -172,6 +175,7 @@ impl Engine {
             Engine::CloudflareD1 => "Cloudflare D1",
             Engine::MsSql => "Microsoft SQL Server",
             Engine::Oracle => "Oracle",
+            Engine::Db2 => "Db2",
             Engine::ClickHouse => "ClickHouse",
             Engine::Snowflake => "Snowflake",
             Engine::BigQuery => "BigQuery",
@@ -198,6 +202,7 @@ impl Engine {
             Engine::CloudflareD1 => "D1",
             Engine::MsSql => "Ss",
             Engine::Oracle => "Or",
+            Engine::Db2 => "Db",
             Engine::ClickHouse => "Ch",
             Engine::Snowflake => "Sf",
             Engine::BigQuery => "Bq",
@@ -223,6 +228,7 @@ impl Engine {
             Engine::CloudflareD1 => 0xF38020,
             Engine::MsSql => 0xCC2927,
             Engine::Oracle => 0xC74634,
+            Engine::Db2 => 0x0F62FE,
             Engine::ClickHouse => 0xE8C84A,
             Engine::Snowflake => 0x29B5E8,
             Engine::BigQuery => 0x669DF6,
@@ -241,6 +247,7 @@ impl Engine {
             Engine::MySql | Engine::MariaDb => 3306,
             Engine::MsSql => 1433,
             Engine::Oracle => 1521,
+            Engine::Db2 => 50000,
             Engine::ClickHouse => 8123,
             Engine::Redis => 6379,
             Engine::MongoDb => 27017,
@@ -258,6 +265,7 @@ impl Engine {
             Engine::MySql | Engine::MariaDb => "root",
             Engine::MsSql => "sa",
             Engine::Oracle => "system",
+            Engine::Db2 => "db2inst1",
             Engine::ClickHouse => "default",
             Engine::Cassandra => "cassandra",
             _ => "",
@@ -268,6 +276,7 @@ impl Engine {
     pub fn database_hint(self) -> &'static str {
         match self {
             Engine::Oracle => "Service name (FREEPDB1)",
+            Engine::Db2 => "Database name (SAMPLE)",
             Engine::Cassandra => "Keyspace (optional)",
             Engine::Redis => "Database index (0)",
             Engine::MongoDb => "Database (optional)",
@@ -313,6 +322,7 @@ impl Engine {
             Engine::DuckDb => Dialect::DuckDb,
             Engine::MsSql => Dialect::MsSql,
             Engine::Oracle => Dialect::Oracle,
+            Engine::Db2 => Dialect::Db2,
             Engine::ClickHouse => Dialect::ClickHouse,
             Engine::Snowflake => Dialect::Snowflake,
             Engine::BigQuery => Dialect::BigQuery,
@@ -379,6 +389,13 @@ impl Engine {
                 triggers: true,
                 ..SQL_BASIC
             },
+            // No catalogue of routines yet; sessions, backups and roles
+            // are not part of the driver either.
+            Engine::Db2 => Caps {
+                functions: false,
+                triggers: true,
+                ..SQL_BASIC
+            },
             Engine::ClickHouse => Caps {
                 transactions: false,
                 indexes: false,
@@ -441,6 +458,7 @@ impl Engine {
             Engine::BigQuery => "INT64",
             Engine::ClickHouse => "UInt64",
             Engine::Oracle => "NUMBER",
+            Engine::Db2 => "VARCHAR(255)",
             _ => "int",
         }
     }
@@ -460,6 +478,7 @@ impl Engine {
             Engine::CloudflareD1 => "d1",
             Engine::MsSql => "sqlserver",
             Engine::Oracle => "oracle",
+            Engine::Db2 => "db2",
             Engine::ClickHouse => "clickhouse",
             Engine::Snowflake => "snowflake",
             Engine::BigQuery => "bigquery",
@@ -512,6 +531,8 @@ impl Dialect {
             Dialect::MySql => format!("CAST({expr} AS CHAR)"),
             Dialect::MsSql => format!("CAST({expr} AS NVARCHAR(MAX))"),
             Dialect::Oracle => format!("TO_CHAR({expr})"),
+            // VARCHAR max on Db2 LUW; LONG VARCHAR would need a cast too.
+            Dialect::Db2 => format!("CAST({expr} AS VARCHAR(32672))"),
             Dialect::ClickHouse => format!("toString({expr})"),
             Dialect::BigQuery => format!("CAST({expr} AS STRING)"),
             Dialect::Snowflake => format!("TO_VARCHAR({expr})"),
@@ -553,12 +574,13 @@ impl Dialect {
     /// `order_by` is used (or a constant one) there.
     pub fn page(self, order_by: &str, limit: &str, offset: &str) -> String {
         match self {
-            Dialect::MsSql | Dialect::Oracle => {
+            Dialect::MsSql | Dialect::Oracle | Dialect::Db2 => {
                 let order = if order_by.trim().is_empty() {
-                    if self == Dialect::MsSql {
-                        "ORDER BY (SELECT NULL)"
-                    } else {
-                        ""
+                    match self {
+                        Dialect::MsSql => "ORDER BY (SELECT NULL)",
+                        // Db2 requires an ORDER BY for OFFSET/FETCH.
+                        Dialect::Db2 => "ORDER BY 1",
+                        _ => "",
                     }
                 } else {
                     order_by
@@ -641,6 +663,7 @@ pub fn parse_url(url: &str) -> Option<ParsedUrl> {
         "libsql" | "wss" | "https" => Engine::LibSql,
         "sqlserver" | "mssql" => Engine::MsSql,
         "oracle" => Engine::Oracle,
+        "db2" => Engine::Db2,
         "clickhouse" => Engine::ClickHouse,
         "redis" | "rediss" => Engine::Redis,
         "mongodb" | "mongodb+srv" => Engine::MongoDb,
@@ -729,6 +752,12 @@ mod tests {
             "ORDER BY (SELECT NULL) OFFSET @P2 ROWS FETCH NEXT @P1 ROWS ONLY"
         );
         assert_eq!(Dialect::MySql.literal("a\\'b"), "'a\\\\''b'");
+        assert_eq!(Dialect::Db2.quote("a\"b"), "\"a\"\"b\"");
+        assert_eq!(
+            Dialect::Db2.page("", "10", "0"),
+            "ORDER BY 1 OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY"
+        );
+        assert_eq!(Dialect::Db2.literal("a'b"), "'a''b'");
     }
 
     #[test]
@@ -744,6 +773,12 @@ mod tests {
         assert_eq!(s.path.as_deref(), Some("/tmp/a.db"));
         assert!(super::parse_url("nope").is_none());
         assert_eq!(super::parse_url("redis://localhost").unwrap().port, None);
+        let d = super::parse_url("db2://u:p@h:50000/SAMPLE").unwrap();
+        assert_eq!(d.engine, Engine::Db2);
+        assert_eq!(d.port, Some(50000));
+        assert_eq!(d.database.as_deref(), Some("SAMPLE"));
+        assert_eq!(Engine::Db2.label(), "Db2");
+        assert_eq!(Engine::Db2.abbr(), "Db");
     }
 
     #[test]
@@ -752,6 +787,6 @@ mod tests {
             assert!(!e.label().is_empty());
             assert_eq!(e.abbr().len(), 2);
         }
-        assert_eq!(Engine::ALL.len(), 20);
+        assert_eq!(Engine::ALL.len(), 21);
     }
 }

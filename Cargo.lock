@@ -10189,6 +10189,7 @@ dependencies = [
  "image",
  "jsonwebtoken",
  "keyring",
+ "libloading",
  "log",
  "lsp-types",
  "mongodb",

@@ -22,7 +22,7 @@ on [GPUI](https://github.com/zed-industries/zed), the GPU-accelerated UI framewo
 ## Why Tusk
 
 - **Native and fast.** No Electron and no web view. Tables with millions of rows scroll smoothly because the grid is virtualized and GPU-rendered.
-- **One app for 20 databases.** PostgreSQL, MySQL, SQLite, SQL Server, Oracle, ClickHouse, Snowflake, BigQuery, Redis, MongoDB and more.
+- **One app for 21 databases.** PostgreSQL, MySQL, SQLite, SQL Server, Oracle, Db2, ClickHouse, Snowflake, BigQuery, Redis, MongoDB and more.
 - **Keyboard first.** Everything is in the command palette (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>P</kbd>), and the common actions have shortcuts.
 - **AI that doesn't take the wheel.** Ask about your data in plain English. The agent reads your schema and writes a query into a new tab. It never runs SQL on its own.
 - **Your credentials stay yours.** Passwords are stored in the macOS Keychain, Windows Credential Manager or Linux Secret Service. There's no account and no telemetry.
@@ -33,7 +33,9 @@ on [GPUI](https://github.com/zed-industries/zed), the GPU-accelerated UI framewo
 
 <img src="docs/screenshots/new-connection.png" alt="New connection: 20 database engines" width="49%"> <img src="docs/screenshots/connections.png" alt="Connection manager with groups and tags" width="49%">
 
-Supported engines: PostgreSQL, Amazon Redshift, CockroachDB, Greenplum, Vertica, MySQL, MariaDB, SQLite, DuckDB, LibSQL, Cloudflare D1, Microsoft SQL Server, Oracle, ClickHouse, Snowflake, BigQuery, Redis, MongoDB, Cassandra and DynamoDB.
+Supported engines: PostgreSQL, Amazon Redshift, CockroachDB, Greenplum, Vertica, MySQL, MariaDB, SQLite, DuckDB, LibSQL, Cloudflare D1, Microsoft SQL Server, Oracle, Db2, ClickHouse, Snowflake, BigQuery, Redis, MongoDB, Cassandra and DynamoDB.
+
+Db2 needs the IBM Data Server Driver (clidriver), macOS arm64. Set its folder in Settings > ODBC Drivers > Db2 driver path (or, as a fallback, the `DB2_CLI_DRIVER_INSTALL_PATH` environment variable).
 
 - Organize connections with groups, tags and status colors (for example, red for production).
 - Connect through an **SSH tunnel** with a password or a key, and choose any SSL mode.

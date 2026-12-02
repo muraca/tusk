@@ -104,6 +104,22 @@ pub fn type_names(e: Engine) -> &'static [&'static str] {
             "TIMESTAMP WITH TIME ZONE",
             "VARCHAR2(255)",
         ],
+        Engine::Db2 => &[
+            "VARCHAR(255)",
+            "BIGINT",
+            "BLOB(1M)",
+            "CHAR(10)",
+            "CLOB(1M)",
+            "DATE",
+            "DECIMAL(18,2)",
+            "DOUBLE",
+            "INTEGER",
+            "SMALLINT",
+            "TIME",
+            "TIMESTAMP",
+            "VARBINARY(255)",
+            "XML",
+        ],
         Engine::Sqlite | Engine::LibSql | Engine::CloudflareD1 => {
             &["BLOB", "INTEGER", "NUMERIC", "REAL", "TEXT"]
         }
@@ -306,6 +322,7 @@ pub fn index_algorithms(e: Engine) -> &'static [&'static str] {
         Engine::MySql | Engine::MariaDb => &["BTREE", "HASH", "FULLTEXT", "SPATIAL"],
         Engine::MsSql => &["NONCLUSTERED", "CLUSTERED"],
         Engine::Oracle => &["NORMAL", "BITMAP"],
+        Engine::Db2 => &["REGULAR"],
         Engine::Cockroach => &["BTREE", "GIN"],
         Engine::Sqlite
         | Engine::LibSql
@@ -324,6 +341,7 @@ pub fn starter_query(e: Engine, schema: &str, table: Option<&str>) -> String {
             Engine::MongoDb => "db.getCollectionNames()".into(),
             Engine::Redis => "INFO server".into(),
             Engine::Oracle => "SELECT 1 FROM dual;".into(),
+            Engine::Db2 => "SELECT 1 FROM SYSIBM.SYSDUMMY1;".into(),
             Engine::Cassandra => "SELECT release_version FROM system.local;".into(),
             Engine::DynamoDb => "SELECT * FROM \"table\"".into(),
             _ => "SELECT 1;".into(),
@@ -342,6 +360,7 @@ pub fn starter_query(e: Engine, schema: &str, table: Option<&str>) -> String {
         Engine::DynamoDb => format!("SELECT * FROM {}", q(e, t)),
         Engine::MsSql => format!("SELECT TOP 100 * FROM {target};"),
         Engine::Oracle => format!("SELECT * FROM {target} FETCH FIRST 100 ROWS ONLY;"),
+        Engine::Db2 => format!("SELECT * FROM {target} FETCH FIRST 100 ROWS ONLY;"),
         _ => format!("SELECT * FROM {target} LIMIT 100;"),
     }
 }
@@ -425,6 +444,7 @@ fn comment_on(e: Engine) -> bool {
             | Engine::Cockroach
             | Engine::Redshift
             | Engine::Oracle
+            | Engine::Db2
             | Engine::DuckDb
             | Engine::Snowflake
     )
@@ -591,6 +611,25 @@ pub fn alter_columns(
                         "ALTER TABLE {t} MODIFY ({col} DEFAULT {})",
                         r.default.as_deref().unwrap_or("NULL")
                     ));
+                }
+            }
+            Engine::Db2 => {
+                if retyped {
+                    out.push(format!(
+                        "ALTER TABLE {t} ALTER COLUMN {col} SET DATA TYPE {ty}"
+                    ));
+                }
+                if renulled {
+                    out.push(format!(
+                        "ALTER TABLE {t} ALTER COLUMN {col} {} NOT NULL",
+                        if r.nullable { "DROP" } else { "SET" }
+                    ));
+                }
+                if redefaulted {
+                    out.push(match &r.default {
+                        Some(d) => format!("ALTER TABLE {t} ALTER COLUMN {col} SET DEFAULT {d}"),
+                        None => format!("ALTER TABLE {t} ALTER COLUMN {col} DROP DEFAULT"),
+                    });
                 }
             }
             Engine::ClickHouse => {
@@ -823,6 +862,10 @@ pub fn create_index(
                 target(e, schema, name)
             )
         }
+        Engine::Db2 => format!(
+            "CREATE {unique}INDEX {} ON {t} ({cols})",
+            target(e, schema, name)
+        ),
         Engine::Cassandra => {
             if row.unique {
                 return Err("Cassandra secondary indexes can't be unique.".into());
@@ -894,6 +937,11 @@ pub fn rename_index(e: Engine, schema: &str, table: &str, old: &str, new: &str) 
             target(e, schema, old),
             q(e, new)
         ),
+        Engine::Db2 => format!(
+            "ALTER INDEX {} RENAME TO {}",
+            target(e, schema, old),
+            q(e, new)
+        ),
         _ => return None,
     })
 }
@@ -937,6 +985,10 @@ pub fn rename_object(
         }
         Engine::ClickHouse => format!("RENAME TABLE {from} TO {}", target(e, schema, new)),
         Engine::Oracle if keyword != "TABLE" => format!("RENAME {} TO {}", q(e, old), q(e, new)),
+        Engine::Db2 if keyword != "TABLE" => {
+            return Err("Db2 can't rename views.".into());
+        }
+        Engine::Db2 => format!("RENAME TABLE {from} TO {}", q(e, new)),
         Engine::Cassandra => return Err("Cassandra tables can't be renamed.".into()),
         Engine::Snowflake | Engine::BigQuery | Engine::Oracle => {
             format!(
